@@ -3,6 +3,7 @@ import { computed, onMounted, onBeforeUnmount, reactive, ref } from "vue";
 import { useRouter } from "vue-router";
 import VisitorAccommodationPanel from "../components/VisitorAccommodationPanel.vue";
 import { matchesSettlementFilters, type SettlementFilter } from "../utils/settlementFilters";
+import { findPersonHistory } from "../utils/personHistory";
 import { chooseBedStay, classifyRoomBeds, editableGender, effectiveBeds, effectiveOccupancyStatus, effectiveRooms, floorplanOccupancyStatus, hasVisibleOccupantName } from "../utils/dormitoryOccupancy";
 import {
   dormitoryApi,
@@ -74,6 +75,7 @@ const active = ref("visitors"),
   loading = ref(true),
   error = ref(""),
   message = ref(""),
+  historyHint = ref(""),
   modal = ref(false),
   editingStay = ref<Stay | null>(null),
   selectedBed = ref<Bed | null>(null),
@@ -659,6 +661,8 @@ const cleaningRequested = ref(false);
 const cleaningStay = ref<Stay | null>(null);
 let beforeCleaningForm: typeof form | null = null;
 function resetBookingForm() {
+  clearHistoryLookup();
+  historyHint.value = "";
   Object.assign(form, {
     name: "", centerName: "", department: "", gender: "", category: "",
     positionName: "", rankName: "", applicationCode: "", liaison: "",
@@ -697,6 +701,8 @@ function openBed(room: Room, bed: Bed) {
   message.value = stayByBed.value[bed.id] ? "该床位已有记录，可继续录入日期不冲突的后续预订" : "";
 }
 function selectReservation(stay: Stay) {
+  clearHistoryLookup();
+  historyHint.value = "";
   cleaningRequested.value = false;
   cleaningStay.value = null;
   beforeCleaningForm = null;
@@ -726,6 +732,42 @@ function selectReservation(stay: Stay) {
     specialNote: stay.specialNote || "",
     remark: stay.remark || "",
   });
+}
+let historyTimer: ReturnType<typeof setTimeout> | undefined;
+function clearHistoryLookup() {
+  if (historyTimer !== undefined) {
+    clearTimeout(historyTimer);
+    historyTimer = undefined;
+  }
+}
+function fillPersonFromHistory() {
+  clearHistoryLookup();
+  if (cleaningRequested.value) return;
+  const name = form.name.trim();
+  if (!name) {
+    historyHint.value = "";
+    return;
+  }
+  const history = findPersonHistory(name, stays.value, people.value);
+  if (!history) {
+    historyHint.value = "";
+    return;
+  }
+  Object.assign(form, {
+    name: history.name,
+    centerName: history.centerName,
+    department: history.department,
+    gender: history.gender,
+    category: normalizePersonCategory(history.category),
+    positionName: history.positionName,
+    rankName: history.rankName,
+  });
+  historyHint.value = `已根据“${history.name}”的历史入住信息自动带出姓名、部门、人员类别、职级、中心、性别、岗位，可修改后保存`;
+}
+function schedulePersonHistory() {
+  clearHistoryLookup();
+  if (cleaningRequested.value) return;
+  historyTimer = setTimeout(fillPersonFromHistory, 300);
 }
 function editAlertStay(stay: Stay) {
   const room = buildings.value.flatMap(node => node.rooms).find(room => room.id === stay.bed.roomId);
@@ -1591,6 +1633,7 @@ onMounted(() => {
   if (dormHeader.value) headerObserver.observe(dormHeader.value);
 });
 onBeforeUnmount(() => {
+  clearHistoryLookup();
   headerObserver?.disconnect();
   if (businessDateTimer !== undefined) clearInterval(businessDateTimer);
   window.removeEventListener("focus", refreshBusinessDate);
@@ -2294,8 +2337,9 @@ onBeforeUnmount(() => {
           <small>选择人员可编辑保存；不选择则继续新增日期不冲突的后续预订。</small>
           <small>“是否入住”勾选后立即保存：勾选为蓝色已入住、不再预警；未勾选为黄色预订、继续预警，不因日期到了自动入住。已退宿或取消的记录不受影响。</small>
         </div>
+        <p v-if="historyHint" class="notice-success" role="status">{{ historyHint }}</p>
         <div class="booking-grid">
-          <label>姓名<input v-model.trim="form.name" /></label
+          <label>姓名<input v-model.trim="form.name" @input="schedulePersonHistory" @change="fillPersonFromHistory" /></label
           ><label>中心<input v-model.trim="form.centerName" /></label
           ><label>部门<input v-model.trim="form.department" /></label
           ><label
