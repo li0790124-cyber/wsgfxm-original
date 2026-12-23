@@ -63,4 +63,16 @@ describe("person history lookup", () => {
     expect(findPersonHistory("  ", [stay({ name: "李慧怡" })], [])).toBeNull();
     expect(findPersonHistory("不存在", [stay({ name: "李慧怡" })], [{ name: "李慧怡" }])).toBeNull();
   });
+
+  it("keeps history snapshots immutable when the loaded values are edited", () => {
+    const snapshot = { name: "李慧怡", centerName: "信披合规中心", department: "法务部", gender: "女", category: "己审批长住员工", positionName: "法务专员", rankName: "P5" };
+    const history = findPersonHistory("李慧怡", [stay(snapshot)], []);
+    expect(history).not.toBeNull();
+    history!.department = "修改后的部门";
+    history!.positionName = "修改后的岗位";
+    history!.rankName = "P7";
+    expect(snapshot.department).toBe("法务部");
+    expect(snapshot.positionName).toBe("法务专员");
+    expect(snapshot.rankName).toBe("P5");
+  });
 });

@@ -762,7 +762,7 @@ function fillPersonFromHistory() {
     positionName: history.positionName,
     rankName: history.rankName,
   });
-  historyHint.value = `已根据“${history.name}”的历史入住信息自动带出姓名、部门、人员类别、职级、中心、性别、岗位，可修改后保存`;
+  historyHint.value = `已根据“${history.name}”的历史入住信息自动带出姓名、部门、人员类别、职级、中心、性别、岗位，可直接保存，也可修改后保存`;
 }
 function schedulePersonHistory() {
   clearHistoryLookup();
