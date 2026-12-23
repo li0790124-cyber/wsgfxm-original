@@ -17,7 +17,7 @@ export function validateStayDates(plannedMoveIn: string | null | undefined, plan
   return null;
 }
 
-/** Mirrors the backend's inclusive [plannedMoveIn, plannedMoveOut] overlap rule. */
+/** Mirrors the backend's half-open [plannedMoveIn, plannedMoveOut) rule: checkout day can be the next check-in day. */
 export function stayRangesOverlap(
   aIn: string | null | undefined,
   aOut: string | null | undefined,
@@ -28,7 +28,7 @@ export function stayRangesOverlap(
   const aEnd = aOut || MAX_DATE;
   const bStart = bIn || MIN_DATE;
   const bEnd = bOut || MAX_DATE;
-  return aStart <= bEnd && bStart <= aEnd;
+  return aStart < bEnd && bStart < aEnd;
 }
 
 export function findConflictingStay<T extends BookingStayLike>(

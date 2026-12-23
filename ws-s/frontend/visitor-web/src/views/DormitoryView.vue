@@ -711,7 +711,7 @@ function startNewBooking() {
   beforeCleaningForm = null;
   resetBookingForm();
   if (selectedBed.value?.cleaningRequired) form.cleaningRequired = true;
-  message.value = "新增预订/入住：填写入住与退宿日期，时间不冲突即可保存并生成入住台账";
+  message.value = "新增预订/入住：填写入住与退宿日期，退宿当天可安排下一位入住，时间不重叠即可保存并生成入住台账";
 }
 function selectReservation(stay: Stay) {
   clearHistoryLookup();
@@ -2364,7 +2364,7 @@ onBeforeUnmount(() => {
         <h3>{{ selectedBedName }}</h3>
         <div class="booking-mode-bar">
           <span v-if="editingStay">正在编辑 <strong>{{ editingStay.person.name || "未填写" }}</strong>（{{ stayRangeText(editingStay) }}）</span>
-          <span v-else>新增预订/入住：填写入住与退宿日期，时间不冲突即可保存并生成入住台账</span>
+          <span v-else>新增预订/入住：填写入住与退宿日期，退宿当天可安排下一位入住，时间不重叠即可保存并生成入住台账</span>
           <button v-if="editingStay" type="button" class="secondary-button" @click="startNewBooking">新增预订/入住</button>
         </div>
         <button v-if="selectedBed?.cleaningRequired" type="button" class="secondary-button cleaning-finish" @click="finishBedCleaning">完成打扫</button>

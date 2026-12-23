@@ -17,9 +17,10 @@ describe("dormitory booking date rules", () => {
     expect(validateStayDates("2026-12-01", "")).toBeNull();
   });
 
-  it("allows consecutive non-overlapping stays and rejects overlapping boundaries", () => {
+  it("allows same-day checkout and next check-in but rejects real overlaps", () => {
+    expect(stayRangesOverlap("2026-09-01", "2026-09-07", "2026-09-07", "2026-09-11")).toBe(false);
     expect(stayRangesOverlap("2026-09-01", "2026-09-07", "2026-09-08", "2026-09-11")).toBe(false);
-    expect(stayRangesOverlap("2026-09-01", "2026-09-07", "2026-09-07", "2026-09-11")).toBe(true);
+    expect(stayRangesOverlap("2026-09-01", "2026-09-07", "2026-09-06", "2026-09-11")).toBe(true);
     expect(stayRangesOverlap("2026-09-01", "2026-09-07", "2026-09-05", "2026-09-06")).toBe(true);
   });
 
@@ -37,7 +38,8 @@ describe("dormitory booking date rules", () => {
       stay(4, 10, "2026-09-01", "2026-09-07", "CHECKED_IN"),
     ];
     expect(findConflictingStay(stays, 10, "2026-09-08", "2026-09-09")).toBeUndefined();
-    expect(findConflictingStay(stays, 10, "2026-09-07", "2026-09-09")?.id).toBe(1);
+    expect(findConflictingStay(stays, 10, "2026-09-07", "2026-09-09")).toBeUndefined();
+    expect(findConflictingStay(stays, 10, "2026-09-06", "2026-09-09")?.id).toBe(1);
     expect(findConflictingStay(stays, 10, "2026-09-01", "2026-09-07", 1)?.id).toBe(4);
     expect(findConflictingStay(stays, 10, "2026-09-01", "2026-09-07", 4)?.id).toBe(1);
   });
