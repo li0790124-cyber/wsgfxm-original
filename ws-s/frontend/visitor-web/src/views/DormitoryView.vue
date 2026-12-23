@@ -4,6 +4,7 @@ import { useRouter } from "vue-router";
 import VisitorAccommodationPanel from "../components/VisitorAccommodationPanel.vue";
 import { matchesSettlementFilters, type SettlementFilter } from "../utils/settlementFilters";
 import { findPersonHistory } from "../utils/personHistory";
+import { findConflictingStay, stayRangeText, validateStayDates } from "../utils/dormitoryBooking";
 import { chooseBedStay, classifyRoomBeds, editableGender, effectiveBeds, effectiveOccupancyStatus, effectiveRooms, floorplanOccupancyStatus, hasVisibleOccupantName } from "../utils/dormitoryOccupancy";
 import {
   dormitoryApi,
@@ -698,7 +699,19 @@ function openBed(room: Room, bed: Bed) {
   const displayed = displayStayForBed(bed.id);
   if (bed.cleaningRequired) form.cleaningRequired = true;
   else if (displayed) selectReservation(displayed);
-  message.value = stayByBed.value[bed.id] ? "该床位已有记录，可继续录入日期不冲突的后续预订" : "";
+  const hasActiveStay = activeStays.value.some((stay) => stay.bed.id === bed.id);
+  message.value = hasActiveStay ? "该床位已有记录，可编辑现有预订，或点击“新增预订/入住”录入日期不冲突的后续预订" : "";
+}
+function startNewBooking() {
+  clearHistoryLookup();
+  historyHint.value = "";
+  editingStay.value = null;
+  cleaningRequested.value = false;
+  cleaningStay.value = null;
+  beforeCleaningForm = null;
+  resetBookingForm();
+  if (selectedBed.value?.cleaningRequired) form.cleaningRequired = true;
+  message.value = "新增预订/入住：填写入住与退宿日期，时间不冲突即可保存并生成入住台账";
 }
 function selectReservation(stay: Stay) {
   clearHistoryLookup();
@@ -762,7 +775,7 @@ function fillPersonFromHistory() {
     positionName: history.positionName,
     rankName: history.rankName,
   });
-  historyHint.value = `已根据“${history.name}”的历史入住信息自动带出姓名、部门、人员类别、职级、中心、性别、岗位，可修改后保存`;
+  historyHint.value = `已根据“${history.name}”的历史入住信息自动带出姓名、部门、人员类别、职级、中心、性别、岗位，可直接保存，也可修改后保存`;
 }
 function schedulePersonHistory() {
   clearHistoryLookup();
@@ -803,7 +816,7 @@ function stayBody() {
     remark: form.remark || null,
   };
 }
-async function saveBooking() {
+async function saveBooking(checkIn = false) {
   if (!selectedBed.value) return;
   error.value = "";
   try {
@@ -818,6 +831,16 @@ async function saveBooking() {
       beforeCleaningForm = null;
       message.value = "床位已标记待打扫；所选住宿已结束，历史及其他预订保留";
       await load();
+      return;
+    }
+    const dateError = validateStayDates(form.plannedMoveIn, form.plannedMoveOut);
+    if (dateError) {
+      error.value = dateError;
+      return;
+    }
+    const conflict = findConflictingStay(stays.value, selectedBed.value.id, form.plannedMoveIn || null, form.plannedMoveOut || null, editingStay.value?.id);
+    if (conflict) {
+      error.value = `该床位在所选日期内存在冲突：${conflict.person.name || "未填写"}（${stayRangeText(conflict)}），请调整入住或退宿日期`;
       return;
     }
     const hasResidentDetails = [form.name, form.centerName, form.department, form.gender, form.category,
@@ -840,14 +863,28 @@ async function saveBooking() {
       positionName: form.positionName,
       rankName: form.rankName,
     };
+    const wasEditing = Boolean(editingStay.value);
+    let saved: Stay;
     if (editingStay.value) {
-      await dormitoryApi.updateStay(editingStay.value.id, stayBody());
+      saved = await dormitoryApi.updateStay(editingStay.value.id, stayBody());
     } else {
       const person: Person = await dormitoryApi.addPerson(personBody);
-      await dormitoryApi.book({ personId: person.id, bedId: selectedBed.value.id, ...stayBody() });
+      saved = await dormitoryApi.book({ personId: person.id, bedId: selectedBed.value.id, ...stayBody() });
+    }
+    if (checkIn && saved.status === "BOOKED") {
+      try {
+        saved = await dormitoryApi.action(saved.id, "check-in");
+      } catch (e) {
+        await load();
+        editingStay.value = saved;
+        error.value = `住宿记录已保存，但办理入住失败：${e instanceof Error ? e.message : "请稍后重试"}`;
+        return;
+      }
     }
     modal.value = false;
-    message.value = editingStay.value ? "入住信息已更新" : "预订保存成功";
+    message.value = wasEditing
+      ? (checkIn ? "入住信息已更新并办理入住，入住台账已同步" : "入住信息已更新，入住台账已同步")
+      : (checkIn ? "预订已保存并办理入住，已生成入住台账" : "预订保存成功，已生成入住台账");
     editingStay.value = null;
     await load();
   } catch (e) {
@@ -2320,11 +2357,16 @@ onBeforeUnmount(() => {
       </section>
     </div>
     <div v-if="modal" class="modal-backdrop">
-      <form class="panel modal-card dorm-booking" @submit.prevent="saveBooking">
+      <form class="panel modal-card dorm-booking" @submit.prevent="saveBooking()">
         <button type="button" class="drawer-close" @click="modal = false">
           ×
         </button>
         <h3>{{ selectedBedName }}</h3>
+        <div class="booking-mode-bar">
+          <span v-if="editingStay">正在编辑 <strong>{{ editingStay.person.name || "未填写" }}</strong>（{{ stayRangeText(editingStay) }}）</span>
+          <span v-else>新增预订/入住：填写入住与退宿日期，时间不冲突即可保存并生成入住台账</span>
+          <button v-if="editingStay" type="button" class="secondary-button" @click="startNewBooking">新增预订/入住</button>
+        </div>
         <button v-if="selectedBed?.cleaningRequired" type="button" class="secondary-button cleaning-finish" @click="finishBedCleaning">完成打扫</button>
         <div v-if="selectedBedReservations.length" class="booking-schedule">
           <b>连续预订入住人</b>
@@ -2334,7 +2376,7 @@ onBeforeUnmount(() => {
             </button>
             <label class="arrival-confirmation"><input type="checkbox" :checked="!!stay.arrivalConfirmed" :disabled="arrivalSaving !== null" :aria-label="`${stay.person.name}是否入住`" @change="toggleArrivalConfirmation(stay, $event)" />是否入住<span v-if="arrivalSaving === stay.id">保存中…</span></label>
           </div>
-          <small>选择人员可编辑保存；不选择则继续新增日期不冲突的后续预订。</small>
+          <small>点击人员可编辑现有记录；如需继续预订或入住，请点击上方“新增预订/入住”，填写与已有记录不冲突的日期。</small>
           <small>“是否入住”勾选后立即保存：勾选为蓝色已入住、不再预警；未勾选为黄色预订、继续预警，不因日期到了自动入住。已退宿或取消的记录不受影响。</small>
         </div>
         <p v-if="historyHint" class="notice-success" role="status">{{ historyHint }}</p>
@@ -2392,7 +2434,10 @@ onBeforeUnmount(() => {
         </div>
         <p v-if="cleaningRequested" class="cleaning-explanation">保存后仅{{ cleaningStay ? `结束“${cleaningStay.person.name}”的这条住宿并` : '' }}标记床位待打扫；历史及其他后续预订保留。关闭弹窗不保存。</p>
         <p v-if="error" class="notice-error" role="alert">{{ error }}</p>
-        <button>{{ cleaningRequested ? "保存待打扫" : editingStay ? "保存修改" : "保存预订" }}</button>
+        <div class="booking-actions">
+          <button>{{ cleaningRequested ? "保存待打扫" : editingStay ? "保存修改" : "保存预订" }}</button>
+          <button v-if="!cleaningRequested && (!editingStay || editingStay.status === 'BOOKED')" type="button" class="secondary-button" @click="saveBooking(true)">保存并办理入住</button>
+        </div>
       </form>
     </div>
     <div v-if="resourceModal" class="modal-backdrop">

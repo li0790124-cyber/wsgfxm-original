@@ -766,6 +766,9 @@ tbody tr:hover { background: var(--d86-brand-soft); }
 .dormitory-layout .fp-beds button.cleaning>*{display:none}
 .dormitory-layout .fp-beds button.cleaning::after{content:"待打扫";display:block;color:#fff;font-weight:700}
 .dormitory-layout .booking-schedule{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px;margin:12px 0;padding:12px;border:1px solid var(--d86-line);border-radius:8px;background:#f8fafc}
+.dormitory-layout .booking-mode-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 12px;padding:10px 12px;border:1px solid var(--d86-line);border-radius:8px;background:#f8fafc;font-size:13px;color:var(--d86-text-2)}
+.dormitory-layout .booking-mode-bar strong{color:var(--d86-text)}
+.dormitory-layout .booking-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:4px}
 .dormitory-layout .booking-schedule>b,.dormitory-layout .booking-schedule>small{grid-column:1/-1}
 .dormitory-layout .booking-schedule button{display:grid;gap:3px;width:auto;margin:0;padding:10px 12px;text-align:left;background:#fff;color:var(--d86-text);border:1px solid var(--d86-line);border-radius:7px}
 .dormitory-layout .booking-schedule button.active{border-color:var(--d86-primary);background:var(--d86-primary-soft);box-shadow:0 0 0 2px rgba(47,91,234,.12)}
